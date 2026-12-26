@@ -79,8 +79,9 @@
       padding: 10px 14px; border: none; border-radius: 8px;
       font-weight: 600; cursor: pointer; font-size: 0.95rem;
     }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-dark); }
     .btn-light { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
     .btn-del { background: var(--danger-bg); color: var(--danger); padding: 9px; }
     .status { font-size: 0.9rem; margin-top: 8px; font-weight: 600; }
@@ -111,7 +112,7 @@
     <label>Clave</label>
     <input id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••" />
   </div>
-  <button class="btn btn-primary" style="width:100%" type="button" onclick="login()">Entrar</button>
+  <button id="btn-login" class="btn btn-primary" style="width:100%" type="button" onclick="login()">Entrar</button>
   <div id="login-status" class="status"></div>
 </div>
 
@@ -339,8 +340,18 @@
     const usuario = document.getElementById('login-user').value.trim();
     const clave = document.getElementById('login-pass').value.trim();
     const st = document.getElementById('login-status');
+    const btn = document.getElementById('btn-login');
+
+    if (!usuario || !clave) {
+      st.textContent = 'Ingresa tu usuario y clave.';
+      st.style.color = '#f87171';
+      return;
+    }
+
+    btn.disabled = true;
     st.textContent = 'Verificando...';
     st.style.color = '#60a5fa';
+
     try {
       const url = `${API_URL}?accion=login&usuario=${encodeURIComponent(usuario)}&clave=${encodeURIComponent(clave)}`;
       const res = await fetch(url);
@@ -349,12 +360,15 @@
       sesion = { usuario, clave, rol: data.rol, nombre: data.nombre, permisos: data.permisos || {} };
       document.getElementById('login-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
+      st.textContent = '';
       aplicarPermisosUI();
       await cargarInventario();
       if (sesion.permisos.clientes) await cargarClientes();
     } catch (err) {
       st.textContent = err.message;
       st.style.color = '#f87171';
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -364,6 +378,7 @@
     clientes = [];
     document.getElementById('app-shell').classList.add('hidden');
     document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('login-pass').value = '';
   }
 
   function aplicarPermisosUI() {
@@ -721,6 +736,9 @@
       btn.disabled = false;
     }
   }
+
+  document.getElementById('login-user').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+  document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 
   addRow('sal');
   addRow('ent');
