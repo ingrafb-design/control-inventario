@@ -4,33 +4,39 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Control Inventario</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
-      --primary: #0f4c81;
-      --primary-dark: #0a355b;
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --border: #dde2e8;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --ok: #15803d;
-      --warn: #b45309;
-      --danger: #b91c1c;
+      --primary: #3b82f6;
+      --primary-dark: #2563eb;
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #4ade80;
+      --ok-bg: rgba(34, 197, 94, 0.18);
+      --warn: #fbbf24;
+      --warn-bg: rgba(245, 158, 11, 0.18);
+      --danger: #f87171;
+      --danger-bg: rgba(239, 68, 68, 0.18);
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
     header {
-      background: var(--primary); color: #fff; padding: 14px 16px;
-      position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,.15);
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      color: #fff; padding: 14px 16px;
+      position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,.35);
     }
     header h1 { margin: 0 0 10px; font-size: 1.15rem; }
     nav { display: flex; gap: 8px; flex-wrap: wrap; }
     nav button {
-      flex: 1; min-width: 110px; padding: 9px 10px; border: none; border-radius: 8px;
-      background: rgba(255,255,255,.18); color: #fff; font-weight: 600; cursor: pointer;
+      flex: 1; min-width: 110px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--card); color: var(--muted); font-weight: 600; cursor: pointer;
     }
-    nav button.active { background: #fff; color: var(--primary); }
-    main { max-width: 1100px; margin: 16px auto; padding: 0 12px; }
+    nav button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    main { max-width: 1150px; margin: 16px auto; padding: 0 12px; }
     .panel { display: none; }
     .panel.active { display: block; }
     .card {
@@ -40,26 +46,29 @@
     .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     input, select {
       padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
-      font-size: 0.95rem; background: #fff; width: 100%;
+      font-size: 0.95rem; background: var(--surface); color: var(--text); width: 100%;
     }
+    input::placeholder { color: var(--muted); }
     .toolbar input { flex: 2; min-width: 180px; }
     .toolbar select { flex: 1; min-width: 140px; }
-    .table-wrap { overflow-x: auto; }
+    .table-wrap { overflow-x: auto; max-height: 68vh; }
     table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
     th, td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { background: #f8fafc; font-weight: 600; }
+    th { background: var(--surface); color: var(--muted); font-weight: 600; position: sticky; top: 0; }
+    tr:hover td { background: rgba(255,255,255,0.03); }
     .thumb {
       width: 48px; height: 48px; object-fit: cover; border-radius: 6px;
-      border: 1px solid var(--border); background: #eef2f6;
+      border: 1px solid var(--border); background: var(--surface);
     }
     .badge {
       display: inline-block; padding: 3px 9px; border-radius: 999px;
       font-weight: 700; font-size: 0.85rem;
     }
-    .badge.ok { background: #dcfce7; color: var(--ok); }
-    .badge.low { background: #fef3c7; color: var(--warn); }
-    .badge.zero { background: #fee2e2; color: var(--danger); }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.low { background: var(--warn-bg); color: var(--warn); }
+    .badge.zero { background: var(--danger-bg); color: var(--danger); }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
     .item-row {
       display: grid; grid-template-columns: 2fr 90px 42px; gap: 8px;
       margin-bottom: 8px; align-items: center;
@@ -70,10 +79,15 @@
     }
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-dark); }
-    .btn-light { background: #e5e7eb; color: var(--text); }
-    .btn-del { background: #fee2e2; color: var(--danger); padding: 9px; }
+    .btn-light { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .btn-del { background: var(--danger-bg); color: var(--danger); padding: 9px; }
     .status { font-size: 0.9rem; margin-top: 8px; font-weight: 600; }
     .hint { color: var(--muted); font-size: 0.85rem; margin: 4px 0 0; }
+    .progress-wrap {
+      width: 100%; height: 10px; background: var(--surface); border-radius: 999px;
+      overflow: hidden; margin-top: 10px; border: 1px solid var(--border); display: none;
+    }
+    .progress-bar { height: 100%; width: 0%; background: var(--primary); transition: width .2s; }
     @media (max-width: 600px) {
       .item-row { grid-template-columns: 1fr 78px 40px; }
       th, td { padding: 7px 5px; font-size: 0.85rem; }
@@ -88,6 +102,7 @@
     <button class="active" onclick="showTab('inventario', this)">Inventario</button>
     <button onclick="showTab('salida', this)">Nueva Salida</button>
     <button onclick="showTab('entrada', this)">Nueva Entrada</button>
+    <button onclick="showTab('importar', this)">Importar Excel</button>
   </nav>
 </header>
 
@@ -101,6 +116,7 @@
         </select>
         <button class="btn btn-light" onclick="cargarInventario()">Actualizar</button>
       </div>
+      <p class="hint" id="inv-count" style="margin-bottom:8px"></p>
       <div class="table-wrap">
         <table>
           <thead>
@@ -186,6 +202,32 @@
       <div id="ent-status" class="status"></div>
     </div>
   </section>
+
+  <section id="tab-importar" class="panel">
+    <div class="card">
+      <h2 style="margin-top:0">Importar base de datos desde Excel / CSV</h2>
+      <p class="hint" style="margin-bottom:12px">
+        Compatible con <code>.xlsx</code>, <code>.xls</code> y <code>.csv</code>. Detecta automáticamente encabezados en fila 1 o 2.
+      </p>
+      <div class="form-grid">
+        <div>
+          <label>Seleccionar archivo Excel</label>
+          <input id="excel-file" type="file" accept=".xlsx,.xls,.csv" onchange="leerExcel(event)" />
+        </div>
+        <div>
+          <label>Modo de importación</label>
+          <select id="import-mode">
+            <option value="replace">Reemplazar lista actual de Inventario</option>
+            <option value="append">Agregar al final de la lista actual</option>
+          </select>
+        </div>
+      </div>
+      <div id="import-preview" class="hint" style="margin-bottom:10px"></div>
+      <button id="btn-importar" class="btn btn-primary" type="button" onclick="iniciarImportacion()" disabled>Subir a Google Sheets</button>
+      <div class="progress-wrap" id="import-progress-wrap"><div class="progress-bar" id="import-progress-bar"></div></div>
+      <div id="import-status" class="status"></div>
+    </div>
+  </section>
 </main>
 
 <datalist id="lista-productos"></datalist>
@@ -193,7 +235,9 @@
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbxxofVqioZM4HURK0mDGxFzi9JR-zP3z-mdmbezubnSJZ3KuPeDUNdVT3eXiWV4G6X2/exec';
   const MAX_ITEMS = 25;
+  const CHUNK_SIZE = 300;
   let productos = [];
+  let datosImportar = [];
 
   function showTab(name, btn) {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -238,13 +282,14 @@
       return matchFam && matchQ;
     });
 
+    document.getElementById('inv-count').textContent = `Mostrando ${Math.min(filtrados.length, 300)} de ${filtrados.length} productos`;
     const tbody = document.getElementById('tbody-inv');
     if (filtrados.length === 0) {
       tbody.innerHTML = '<tr><td colspan="7">Sin resultados.</td></tr>';
       return;
     }
 
-    tbody.innerHTML = filtrados.map(p => {
+    tbody.innerHTML = filtrados.slice(0, 300).map(p => {
       const cls = p.cantidad <= 0 ? 'zero' : (p.cantidad <= 5 ? 'low' : 'ok');
       const img = p.imagen
         ? `<img class="thumb" src="${p.imagen}" alt="${p.codigo}" loading="lazy" />`
@@ -306,12 +351,12 @@
 
     if (items.length === 0) {
       status.textContent = 'Agrega al menos 1 producto válido.';
-      status.style.color = '#b91c1c';
+      status.style.color = '#f87171';
       return;
     }
 
     status.textContent = 'Guardando...';
-    status.style.color = '#0f4c81';
+    status.style.color = '#60a5fa';
 
     try {
       const res = await fetch(API_URL, {
@@ -328,7 +373,7 @@
       if (!data.ok) throw new Error(data.error || 'No se pudo guardar');
 
       status.textContent = `Guardado con éxito: ${data.id}`;
-      status.style.color = '#15803d';
+      status.style.color = '#4ade80';
       document.getElementById(prefix + '-ref').value = '';
       document.getElementById(prefix + '-notas').value = '';
       document.getElementById(prefix + '-rows').innerHTML = '';
@@ -336,7 +381,100 @@
       await cargarInventario();
     } catch (err) {
       status.textContent = 'Error: ' + err.message;
-      status.style.color = '#b91c1c';
+      status.style.color = '#f87171';
+    }
+  }
+
+  function normKey(s) {
+    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function leerExcel(ev) {
+    const file = ev.target.files[0];
+    const preview = document.getElementById('import-preview');
+    const btn = document.getElementById('btn-importar');
+    datosImportar = [];
+    btn.disabled = true;
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = e => {
+      const wb = XLSX.read(e.target.result, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(rows.length, 10); i++) {
+        const keys = rows[i].map(normKey);
+        if (keys.includes('CODIGO') && keys.includes('DESCRIPCION')) { headerIdx = i; break; }
+      }
+      if (headerIdx === -1) {
+        preview.textContent = 'No se encontraron las columnas CODIGO y DESCRIPCION.';
+        return;
+      }
+
+      const headers = rows[headerIdx].map(normKey);
+      const idx = k => headers.indexOf(k);
+      const iFam = idx('FAMILIA'), iCod = idx('CODIGO'), iDesc = idx('DESCRIPCION'), iMed = idx('MEDIDA');
+      const iProv = idx('CODIGOPROVEEDOR'), iStock = idx('STOCKINICIAL') >= 0 ? idx('STOCKINICIAL') : idx('CANTIDAD'), iImg = idx('IMAGEN');
+
+      for (let i = headerIdx + 1; i < rows.length; i++) {
+        const r = rows[i];
+        const codigo = String(r[iCod] || '').trim();
+        if (!codigo) continue;
+        datosImportar.push({
+          familia: iFam >= 0 ? String(r[iFam] || '').trim() : '',
+          codigo,
+          descripcion: iDesc >= 0 ? String(r[iDesc] || '').trim() : '',
+          medida: iMed >= 0 ? String(r[iMed] || '').trim() : '',
+          codigoProveedor: iProv >= 0 ? String(r[iProv] || '').trim() : '',
+          stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
+          imagen: iImg >= 0 ? String(r[iImg] || '').trim() : ''
+        });
+      }
+      preview.textContent = `Listo para importar: ${datosImportar.length} productos detectados (encabezados en fila ${headerIdx + 1}).`;
+      btn.disabled = datosImportar.length === 0;
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  async function iniciarImportacion() {
+    if (!datosImportar.length) return;
+    const status = document.getElementById('import-status');
+    const barWrap = document.getElementById('import-progress-wrap');
+    const bar = document.getElementById('import-progress-bar');
+    const btn = document.getElementById('btn-importar');
+    const replace = document.getElementById('import-mode').value === 'replace';
+
+    btn.disabled = true;
+    barWrap.style.display = 'block';
+    bar.style.width = '0%';
+    let enviados = 0;
+
+    try {
+      for (let i = 0; i < datosImportar.length; i += CHUNK_SIZE) {
+        const chunk = datosImportar.slice(i, i + CHUNK_SIZE);
+        status.style.color = '#60a5fa';
+        status.textContent = `Subiendo ${enviados + chunk.length} de ${datosImportar.length}...`;
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: JSON.stringify({ accion: 'importar', limpiar: replace && i === 0, rows: chunk })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Error en lote');
+
+        enviados += chunk.length;
+        bar.style.width = `${Math.round((enviados / datosImportar.length) * 100)}%`;
+      }
+      status.style.color = '#4ade80';
+      status.textContent = `Importación completada: ${enviados} productos cargados.`;
+      await cargarInventario();
+    } catch (err) {
+      status.style.color = '#f87171';
+      status.textContent = 'Error durante la importación: ' + err.message;
+    } finally {
+      btn.disabled = false;
     }
   }
 
