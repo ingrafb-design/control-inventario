@@ -29,7 +29,9 @@
       color: #fff; padding: 14px 16px;
       position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,.35);
     }
-    header h1 { margin: 0 0 10px; font-size: 1.15rem; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .user-pill { font-size: 0.85rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
     nav { display: flex; gap: 8px; flex-wrap: wrap; }
     nav button {
       flex: 1; min-width: 110px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
@@ -88,6 +90,8 @@
       overflow: hidden; margin-top: 10px; border: 1px solid var(--border); display: none;
     }
     .progress-bar { height: 100%; width: 0%; background: var(--primary); transition: width .2s; }
+    .login-box { max-width: 400px; margin: 48px auto; }
+    .hidden { display: none !important; }
     @media (max-width: 600px) {
       .item-row { grid-template-columns: 1fr 78px 40px; }
       th, td { padding: 7px 5px; font-size: 0.85rem; }
@@ -96,161 +100,295 @@
 </head>
 <body>
 
-<header>
-  <h1>Control Inventario</h1>
-  <nav>
-    <button class="active" onclick="showTab('inventario', this)">Inventario</button>
-    <button onclick="showTab('salida', this)">Nueva Salida</button>
-    <button onclick="showTab('entrada', this)">Nueva Entrada</button>
-    <button onclick="showTab('importar', this)">Importar Excel</button>
-  </nav>
-</header>
+<div id="login-screen" class="card login-box">
+  <h2 style="margin-top:0">Control Inventario</h2>
+  <p class="hint" style="margin-bottom:12px">Inicia sesión según tu rol: <strong>admin</strong>, <strong>bodega</strong> o <strong>ventas</strong>.</p>
+  <div style="margin-bottom:10px">
+    <label>Usuario</label>
+    <input id="login-user" type="text" autocomplete="username" placeholder="Ej. admin, bodega o ventas" />
+  </div>
+  <div style="margin-bottom:12px">
+    <label>Clave</label>
+    <input id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••" />
+  </div>
+  <button class="btn btn-primary" style="width:100%" type="button" onclick="login()">Entrar</button>
+  <div id="login-status" class="status"></div>
+</div>
 
-<main>
-  <section id="tab-inventario" class="panel active">
-    <div class="card">
-      <div class="toolbar">
-        <input id="search" type="search" placeholder="Buscar por código, descripción o proveedor..." oninput="renderInventario()" />
-        <select id="filterFamilia" onchange="renderInventario()">
-          <option value="">Todas las familias</option>
-        </select>
-        <button class="btn btn-light" onclick="cargarInventario()">Actualizar</button>
-      </div>
-      <p class="hint" id="inv-count" style="margin-bottom:8px"></p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Img</th>
-              <th>Familia</th>
-              <th>Código</th>
-              <th>Descripción</th>
-              <th>Medida</th>
-              <th>Cód. Prov.</th>
-              <th>Cantidad</th>
-            </tr>
-          </thead>
-          <tbody id="tbody-inv">
-            <tr><td colspan="7">Cargando inventario...</td></tr>
-          </tbody>
-        </table>
+<div id="app-shell" class="hidden">
+  <header>
+    <div class="top-bar">
+      <h1>Control Inventario</h1>
+      <div class="user-pill">
+        <span id="session-info"></span>
+        <button class="btn btn-light" style="padding:5px 10px;font-size:0.82rem" type="button" onclick="logout()">Salir</button>
       </div>
     </div>
-  </section>
+    <nav>
+      <button id="nav-inventario" class="active" onclick="showTab('inventario', this)">Inventario</button>
+      <button id="nav-clientes" onclick="showTab('clientes', this)">Clientes</button>
+      <button id="nav-salida" onclick="showTab('salida', this)">Nueva Salida</button>
+      <button id="nav-entrada" onclick="showTab('entrada', this)">Nueva Entrada</button>
+      <button id="nav-importar" onclick="showTab('importar', this)">Importar Excel</button>
+    </nav>
+  </header>
 
-  <section id="tab-salida" class="panel">
-    <div class="card">
-      <h2 style="margin-top:0">Registrar Salida</h2>
-      <div class="form-grid">
-        <div>
-          <label>Tipo de salida</label>
-          <select id="sal-tipo">
-            <option>Salida</option>
-            <option>Traslado a otra bodega</option>
-            <option>Salida por muestra</option>
-            <option>Uso de servicio técnico</option>
+  <main>
+    <section id="tab-inventario" class="panel active">
+      <div class="card">
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Buscar por código, descripción o proveedor..." oninput="renderInventario()" />
+          <select id="filterFamilia" onchange="renderInventario()">
+            <option value="">Todas las familias</option>
           </select>
+          <button class="btn btn-light" type="button" onclick="cargarInventario()">Actualizar</button>
+          <button class="btn btn-primary" type="button" onclick="exportarProductosExcel()">Exportar Excel</button>
         </div>
-        <div>
-          <label>Destino / Responsable</label>
-          <input id="sal-ref" type="text" placeholder="Ej. Bodega 2, Técnico Juan..." />
+        <p class="hint" id="inv-count" style="margin-bottom:8px"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Img</th>
+                <th>Familia</th>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th>Medida</th>
+                <th>Cód. Prov.</th>
+                <th>Cantidad</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-inv">
+              <tr><td colspan="7">Cargando inventario...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
-      <div style="margin-bottom:12px">
-        <label>Notas</label>
-        <input id="sal-notas" type="text" placeholder="Observaciones opcionales" />
-      </div>
+    </section>
 
-      <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo)</p>
-      <div id="sal-rows"></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
-        <button class="btn btn-light" type="button" onclick="addRow('sal')">+ Agregar producto</button>
-        <button class="btn btn-primary" type="button" onclick="guardarMovimiento('salida')">Guardar Salida</button>
+    <section id="tab-clientes" class="panel">
+      <div class="card">
+        <div class="toolbar">
+          <input id="search-cli" type="search" placeholder="Buscar cliente por nombre, NIT/DPI o ciudad..." oninput="renderClientes()" />
+          <button class="btn btn-light" type="button" onclick="cargarClientes()">Actualizar</button>
+          <button class="btn btn-primary" type="button" onclick="exportarClientesExcel()">Exportar Excel</button>
+        </div>
+        <div id="cli-form-wrap" class="card" style="background:var(--surface);margin-bottom:12px">
+          <h3 style="margin-top:0">Nuevo / Editar Cliente</h3>
+          <div class="form-grid">
+            <div><label>ID Cliente</label><input id="cli-id" placeholder="Auto si se deja vacío" /></div>
+            <div><label>Nombre *</label><input id="cli-nombre" placeholder="Nombre o razón social" /></div>
+            <div><label>NIT / DPI</label><input id="cli-nit" placeholder="NIT o DPI" /></div>
+            <div><label>Teléfono</label><input id="cli-tel" placeholder="Teléfono" /></div>
+            <div><label>Correo</label><input id="cli-correo" placeholder="correo@ejemplo.com" /></div>
+            <div><label>Ciudad</label><input id="cli-ciudad" placeholder="Ciudad" /></div>
+            <div><label>Dirección</label><input id="cli-dir" placeholder="Dirección" /></div>
+            <div><label>Estado</label><select id="cli-estado"><option>Activo</option><option>Inactivo</option></select></div>
+          </div>
+          <div style="margin-bottom:10px"><label>Notas</label><input id="cli-notas" placeholder="Observaciones opcionales" /></div>
+          <button class="btn btn-primary" type="button" onclick="guardarCliente()">Guardar Cliente</button>
+          <div id="cli-status" class="status"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>NIT / DPI</th>
+                <th>Teléfono</th>
+                <th>Correo</th>
+                <th>Ciudad</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-cli">
+              <tr><td colspan="7">Sin datos</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div id="sal-status" class="status"></div>
-    </div>
-  </section>
+    </section>
 
-  <section id="tab-entrada" class="panel">
-    <div class="card">
-      <h2 style="margin-top:0">Registrar Entrada</h2>
-      <div class="form-grid">
-        <div>
-          <label>Tipo de entrada</label>
-          <select id="ent-tipo">
-            <option>Entrada a inventario</option>
-            <option>Devolución</option>
-            <option>Traslado interno</option>
-          </select>
+    <section id="tab-salida" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0">Registrar Salida</h2>
+        <div class="form-grid">
+          <div>
+            <label>Tipo de salida</label>
+            <select id="sal-tipo">
+              <option>Salida</option>
+              <option>Traslado a otra bodega</option>
+              <option>Salida por muestra</option>
+              <option>Uso de servicio técnico</option>
+            </select>
+          </div>
+          <div>
+            <label>Destino / Responsable</label>
+            <input id="sal-ref" type="text" placeholder="Ej. Bodega 2, Técnico Juan..." />
+          </div>
         </div>
-        <div>
-          <label>Origen / Documento</label>
-          <input id="ent-ref" type="text" placeholder="Ej. Factura 123, Proveedor..." />
+        <div style="margin-bottom:12px">
+          <label>Notas</label>
+          <input id="sal-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
-      </div>
-      <div style="margin-bottom:12px">
-        <label>Notas</label>
-        <input id="ent-notas" type="text" placeholder="Observaciones opcionales" />
-      </div>
 
-      <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo)</p>
-      <div id="ent-rows"></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
-        <button class="btn btn-light" type="button" onclick="addRow('ent')">+ Agregar producto</button>
-        <button class="btn btn-primary" type="button" onclick="guardarMovimiento('entrada')">Guardar Entrada</button>
+        <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo)</p>
+        <div id="sal-rows"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
+          <button class="btn btn-light" type="button" onclick="addRow('sal')">+ Agregar producto</button>
+          <button class="btn btn-primary" type="button" onclick="guardarMovimiento('salida')">Guardar Salida</button>
+        </div>
+        <div id="sal-status" class="status"></div>
       </div>
-      <div id="ent-status" class="status"></div>
-    </div>
-  </section>
+    </section>
 
-  <section id="tab-importar" class="panel">
-    <div class="card">
-      <h2 style="margin-top:0">Importar base de datos desde Excel / CSV</h2>
-      <p class="hint" style="margin-bottom:12px">
-        Compatible con <code>.xlsx</code>, <code>.xls</code> y <code>.csv</code>. Detecta automáticamente encabezados en fila 1 o 2.
-      </p>
-      <div class="form-grid">
-        <div>
-          <label>Seleccionar archivo Excel</label>
-          <input id="excel-file" type="file" accept=".xlsx,.xls,.csv" onchange="leerExcel(event)" />
+    <section id="tab-entrada" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0">Registrar Entrada</h2>
+        <div class="form-grid">
+          <div>
+            <label>Tipo de entrada</label>
+            <select id="ent-tipo">
+              <option>Entrada a inventario</option>
+              <option>Devolución</option>
+              <option>Traslado interno</option>
+            </select>
+          </div>
+          <div>
+            <label>Origen / Documento</label>
+            <input id="ent-ref" type="text" placeholder="Ej. Factura 123, Proveedor..." />
+          </div>
         </div>
-        <div>
-          <label>Modo de importación</label>
-          <select id="import-mode">
-            <option value="replace">Reemplazar lista actual de Inventario</option>
-            <option value="append">Agregar al final de la lista actual</option>
-          </select>
+        <div style="margin-bottom:12px">
+          <label>Notas</label>
+          <input id="ent-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
+
+        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo)</p>
+        <div id="ent-rows"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
+          <button class="btn btn-light" type="button" onclick="addRow('ent')">+ Agregar producto</button>
+          <button class="btn btn-primary" type="button" onclick="guardarMovimiento('entrada')">Guardar Entrada</button>
+        </div>
+        <div id="ent-status" class="status"></div>
       </div>
-      <div id="import-preview" class="hint" style="margin-bottom:10px"></div>
-      <button id="btn-importar" class="btn btn-primary" type="button" onclick="iniciarImportacion()" disabled>Subir a Google Sheets</button>
-      <div class="progress-wrap" id="import-progress-wrap"><div class="progress-bar" id="import-progress-bar"></div></div>
-      <div id="import-status" class="status"></div>
-    </div>
-  </section>
-</main>
+    </section>
+
+    <section id="tab-importar" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0">Importar base de datos desde Excel / CSV</h2>
+        <p class="hint" style="margin-bottom:12px">
+          Compatible con <code>.xlsx</code>, <code>.xls</code> y <code>.csv</code>. Detecta automáticamente encabezados en fila 1 o 2.
+        </p>
+        <div class="form-grid">
+          <div>
+            <label>Tipo de base a importar</label>
+            <select id="import-target" onchange="resetImport()">
+              <option value="productos">Productos (Inventario)</option>
+              <option value="clientes">Clientes</option>
+            </select>
+          </div>
+          <div>
+            <label>Seleccionar archivo Excel</label>
+            <input id="excel-file" type="file" accept=".xlsx,.xls,.csv" onchange="leerExcel(event)" />
+          </div>
+          <div>
+            <label>Modo de importación</label>
+            <select id="import-mode">
+              <option value="replace">Reemplazar lista actual</option>
+              <option value="append">Agregar al final de la lista actual</option>
+            </select>
+          </div>
+        </div>
+        <div id="import-preview" class="hint" style="margin-bottom:10px"></div>
+        <button id="btn-importar" class="btn btn-primary" type="button" onclick="iniciarImportacion()" disabled>Subir a Google Sheets</button>
+        <div class="progress-wrap" id="import-progress-wrap"><div class="progress-bar" id="import-progress-bar"></div></div>
+        <div id="import-status" class="status"></div>
+      </div>
+    </section>
+  </main>
+</div>
 
 <datalist id="lista-productos"></datalist>
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbxxofVqioZM4HURK0mDGxFzi9JR-zP3z-mdmbezubnSJZ3KuPeDUNdVT3eXiWV4G6X2/exec';
   const MAX_ITEMS = 25;
-  const CHUNK_SIZE = 300;
+  const CHUNK_SIZE = 150;
+
+  let sesion = null;
   let productos = [];
+  let clientes = [];
   let datosImportar = [];
+
+  function authQuery() {
+    return `usuario=${encodeURIComponent(sesion.usuario)}&clave=${encodeURIComponent(sesion.clave)}`;
+  }
+
+  async function postApi(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, usuario: sesion?.usuario, clave: sesion?.clave })
+    });
+    return res.json();
+  }
+
+  async function login() {
+    const usuario = document.getElementById('login-user').value.trim();
+    const clave = document.getElementById('login-pass').value.trim();
+    const st = document.getElementById('login-status');
+    st.textContent = 'Verificando...';
+    st.style.color = '#60a5fa';
+    try {
+      const url = `${API_URL}?accion=login&usuario=${encodeURIComponent(usuario)}&clave=${encodeURIComponent(clave)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Error de acceso');
+      sesion = { usuario, clave, rol: data.rol, nombre: data.nombre, permisos: data.permisos || {} };
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      aplicarPermisosUI();
+      await cargarInventario();
+      if (sesion.permisos.clientes) await cargarClientes();
+    } catch (err) {
+      st.textContent = err.message;
+      st.style.color = '#f87171';
+    }
+  }
+
+  function logout() {
+    sesion = null;
+    productos = [];
+    clientes = [];
+    document.getElementById('app-shell').classList.add('hidden');
+    document.getElementById('login-screen').classList.remove('hidden');
+  }
+
+  function aplicarPermisosUI() {
+    const p = sesion.permisos || {};
+    document.getElementById('session-info').textContent = `${sesion.nombre} (${sesion.rol})`;
+    document.getElementById('nav-clientes').classList.toggle('hidden', !p.clientes);
+    document.getElementById('nav-salida').classList.toggle('hidden', !p.escribirMovimientos);
+    document.getElementById('nav-entrada').classList.toggle('hidden', !p.escribirMovimientos);
+    document.getElementById('nav-importar').classList.toggle('hidden', !p.importar && !p.escribirClientes);
+    document.getElementById('cli-form-wrap').classList.toggle('hidden', !p.escribirClientes);
+  }
 
   function showTab(name, btn) {
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + name).classList.add('active');
-    btn.classList.add('active');
+    if (btn) btn.classList.add('active');
+    if (name === 'clientes' && sesion?.permisos?.clientes) cargarClientes();
   }
 
   async function cargarInventario() {
     const tbody = document.getElementById('tbody-inv');
     tbody.innerHTML = '<tr><td colspan="7">Cargando...</td></tr>';
     try {
-      const res = await fetch(API_URL);
+      const res = await fetch(`${API_URL}?accion=inventario&${authQuery()}`);
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Error al cargar');
       productos = data.productos || [];
@@ -307,6 +445,90 @@
     }).join('');
   }
 
+  async function cargarClientes() {
+    const tbody = document.getElementById('tbody-cli');
+    tbody.innerHTML = '<tr><td colspan="7">Cargando...</td></tr>';
+    try {
+      const res = await fetch(`${API_URL}?accion=clientes&${authQuery()}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error);
+      clientes = data.clientes || [];
+      renderClientes();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7">Error: ${err.message}</td></tr>`;
+    }
+  }
+
+  function renderClientes() {
+    const q = document.getElementById('search-cli').value.toLowerCase();
+    const list = clientes.filter(c => !q || `${c.idCliente} ${c.nombre} ${c.nitDpi} ${c.ciudad}`.toLowerCase().includes(q));
+    const tbody = document.getElementById('tbody-cli');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="7">Sin clientes.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(c => `
+      <tr>
+        <td>${c.idCliente}</td>
+        <td><strong>${c.nombre}</strong></td>
+        <td>${c.nitDpi}</td>
+        <td>${c.telefono}</td>
+        <td>${c.correo}</td>
+        <td>${c.ciudad}</td>
+        <td>${c.estado}</td>
+      </tr>`).join('');
+  }
+
+  async function guardarCliente() {
+    const st = document.getElementById('cli-status');
+    const nombre = document.getElementById('cli-nombre').value.trim();
+    if (!nombre) { st.textContent = 'El nombre es obligatorio.'; st.style.color = '#f87171'; return; }
+    st.textContent = 'Guardando...'; st.style.color = '#60a5fa';
+    try {
+      const data = await postApi({
+        accion: 'cliente',
+        idCliente: document.getElementById('cli-id').value.trim(),
+        nombre,
+        nitDpi: document.getElementById('cli-nit').value.trim(),
+        telefono: document.getElementById('cli-tel').value.trim(),
+        correo: document.getElementById('cli-correo').value.trim(),
+        ciudad: document.getElementById('cli-ciudad').value.trim(),
+        direccion: document.getElementById('cli-dir').value.trim(),
+        estado: document.getElementById('cli-estado').value,
+        notas: document.getElementById('cli-notas').value.trim()
+      });
+      if (!data.ok) throw new Error(data.error);
+      st.textContent = `Cliente guardado (${data.idCliente})`; st.style.color = '#4ade80';
+      ['cli-id','cli-nombre','cli-nit','cli-tel','cli-correo','cli-ciudad','cli-dir','cli-notas'].forEach(id => document.getElementById(id).value = '');
+      await cargarClientes();
+    } catch (err) {
+      st.textContent = 'Error: ' + err.message; st.style.color = '#f87171';
+    }
+  }
+
+  function exportarProductosExcel() {
+    const rows = productos.map(p => ({
+      Familia: p.familia, Codigo: p.codigo, Descripcion: p.descripcion,
+      Medida: p.medida, CodigoProveedor: p.codigoProveedor,
+      StockInicial: p.stockInicial, Entradas: p.entradas, Salidas: p.salidas,
+      Cantidad: p.cantidad, Imagen: p.imagen
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Inventario');
+    XLSX.writeFile(wb, 'Control_Inventario_Productos.xlsx');
+  }
+
+  function exportarClientesExcel() {
+    const rows = clientes.map(c => ({
+      ID_Cliente: c.idCliente, Nombre: c.nombre, NIT_DPI: c.nitDpi,
+      Telefono: c.telefono, Correo: c.correo, Direccion: c.direccion,
+      Ciudad: c.ciudad, Estado: c.estado, Notas: c.notas
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Clientes');
+    XLSX.writeFile(wb, 'Control_Inventario_Clientes.xlsx');
+  }
+
   function addRow(prefix) {
     const cont = document.getElementById(prefix + '-rows');
     if (cont.children.length >= MAX_ITEMS) {
@@ -359,17 +581,13 @@
     status.style.color = '#60a5fa';
 
     try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        body: JSON.stringify({
-          accion,
-          tipo: document.getElementById(prefix + '-tipo').value,
-          referencia: document.getElementById(prefix + '-ref').value.trim(),
-          notas: document.getElementById(prefix + '-notas').value.trim(),
-          items
-        })
+      const data = await postApi({
+        accion,
+        tipo: document.getElementById(prefix + '-tipo').value,
+        referencia: document.getElementById(prefix + '-ref').value.trim(),
+        notas: document.getElementById(prefix + '-notas').value.trim(),
+        items
       });
-      const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'No se pudo guardar');
 
       status.textContent = `Guardado con éxito: ${data.id}`;
@@ -389,12 +607,18 @@
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
+  function resetImport() {
+    datosImportar = [];
+    document.getElementById('import-preview').textContent = '';
+    document.getElementById('btn-importar').disabled = true;
+  }
+
   function leerExcel(ev) {
     const file = ev.target.files[0];
+    const target = document.getElementById('import-target').value;
     const preview = document.getElementById('import-preview');
     const btn = document.getElementById('btn-importar');
-    datosImportar = [];
-    btn.disabled = true;
+    resetImport();
     if (!file) return;
 
     const reader = new FileReader();
@@ -406,33 +630,51 @@
       let headerIdx = -1;
       for (let i = 0; i < Math.min(rows.length, 10); i++) {
         const keys = rows[i].map(normKey);
-        if (keys.includes('CODIGO') && keys.includes('DESCRIPCION')) { headerIdx = i; break; }
+        if (target === 'productos' && keys.includes('CODIGO') && keys.includes('DESCRIPCION')) { headerIdx = i; break; }
+        if (target === 'clientes' && (keys.includes('NOMBRE') || keys.includes('CLIENTE'))) { headerIdx = i; break; }
       }
       if (headerIdx === -1) {
-        preview.textContent = 'No se encontraron las columnas CODIGO y DESCRIPCION.';
+        preview.textContent = 'No se reconocieron los encabezados en el archivo.';
         return;
       }
 
       const headers = rows[headerIdx].map(normKey);
-      const idx = k => headers.indexOf(k);
-      const iFam = idx('FAMILIA'), iCod = idx('CODIGO'), iDesc = idx('DESCRIPCION'), iMed = idx('MEDIDA');
-      const iProv = idx('CODIGOPROVEEDOR'), iStock = idx('STOCKINICIAL') >= 0 ? idx('STOCKINICIAL') : idx('CANTIDAD'), iImg = idx('IMAGEN');
+      const idx = (...names) => names.map(n => headers.indexOf(n)).find(i => i >= 0) ?? -1;
 
       for (let i = headerIdx + 1; i < rows.length; i++) {
         const r = rows[i];
-        const codigo = String(r[iCod] || '').trim();
-        if (!codigo) continue;
-        datosImportar.push({
-          familia: iFam >= 0 ? String(r[iFam] || '').trim() : '',
-          codigo,
-          descripcion: iDesc >= 0 ? String(r[iDesc] || '').trim() : '',
-          medida: iMed >= 0 ? String(r[iMed] || '').trim() : '',
-          codigoProveedor: iProv >= 0 ? String(r[iProv] || '').trim() : '',
-          stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
-          imagen: iImg >= 0 ? String(r[iImg] || '').trim() : ''
-        });
+        if (target === 'productos') {
+          const iCod = idx('CODIGO');
+          const codigo = iCod >= 0 ? String(r[iCod] || '').trim() : '';
+          if (!codigo) continue;
+          const iStock = idx('STOCKINICIAL', 'CANTIDAD');
+          datosImportar.push({
+            familia: idx('FAMILIA') >= 0 ? String(r[idx('FAMILIA')] || '').trim() : '',
+            codigo,
+            descripcion: idx('DESCRIPCION') >= 0 ? String(r[idx('DESCRIPCION')] || '').trim() : '',
+            medida: idx('MEDIDA') >= 0 ? String(r[idx('MEDIDA')] || '').trim() : '',
+            codigoProveedor: idx('CODIGOPROVEEDOR') >= 0 ? String(r[idx('CODIGOPROVEEDOR')] || '').trim() : '',
+            stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
+            imagen: idx('IMAGEN') >= 0 ? String(r[idx('IMAGEN')] || '').trim() : ''
+          });
+        } else {
+          const iNom = idx('NOMBRE', 'CLIENTE');
+          const nombre = iNom >= 0 ? String(r[iNom] || '').trim() : '';
+          if (!nombre) continue;
+          datosImportar.push({
+            idCliente: idx('IDCLIENTE', 'ID', 'CODIGO') >= 0 ? String(r[idx('IDCLIENTE', 'ID', 'CODIGO')] || '').trim() : '',
+            nombre,
+            nitDpi: idx('NITDPI', 'NIT', 'DPI') >= 0 ? String(r[idx('NITDPI', 'NIT', 'DPI')] || '').trim() : '',
+            telefono: idx('TELEFONO', 'TEL') >= 0 ? String(r[idx('TELEFONO', 'TEL')] || '').trim() : '',
+            correo: idx('CORREO', 'EMAIL') >= 0 ? String(r[idx('CORREO', 'EMAIL')] || '').trim() : '',
+            direccion: idx('DIRECCION') >= 0 ? String(r[idx('DIRECCION')] || '').trim() : '',
+            ciudad: idx('CIUDAD') >= 0 ? String(r[idx('CIUDAD')] || '').trim() : '',
+            estado: idx('ESTADO') >= 0 ? String(r[idx('ESTADO')] || 'Activo').trim() : 'Activo',
+            notas: idx('NOTAS') >= 0 ? String(r[idx('NOTAS')] || '').trim() : ''
+          });
+        }
       }
-      preview.textContent = `Listo para importar: ${datosImportar.length} productos detectados (encabezados en fila ${headerIdx + 1}).`;
+      preview.textContent = `Listo para importar: ${datosImportar.length} registros de ${target} (encabezados en fila ${headerIdx + 1}).`;
       btn.disabled = datosImportar.length === 0;
     };
     reader.readAsArrayBuffer(file);
@@ -440,6 +682,7 @@
 
   async function iniciarImportacion() {
     if (!datosImportar.length) return;
+    const target = document.getElementById('import-target').value;
     const status = document.getElementById('import-status');
     const barWrap = document.getElementById('import-progress-wrap');
     const bar = document.getElementById('import-progress-bar');
@@ -457,19 +700,20 @@
         status.style.color = '#60a5fa';
         status.textContent = `Subiendo ${enviados + chunk.length} de ${datosImportar.length}...`;
 
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          body: JSON.stringify({ accion: 'importar', limpiar: replace && i === 0, rows: chunk })
+        const data = await postApi({
+          accion: target === 'clientes' ? 'importar_clientes' : 'importar',
+          limpiar: replace && i === 0,
+          rows: chunk
         });
-        const data = await res.json();
         if (!data.ok) throw new Error(data.error || 'Error en lote');
 
         enviados += chunk.length;
         bar.style.width = `${Math.round((enviados / datosImportar.length) * 100)}%`;
       }
       status.style.color = '#4ade80';
-      status.textContent = `Importación completada: ${enviados} productos cargados.`;
-      await cargarInventario();
+      status.textContent = `Importación completada: ${enviados} registros cargados.`;
+      if (target === 'clientes') await cargarClientes();
+      else await cargarInventario();
     } catch (err) {
       status.style.color = '#f87171';
       status.textContent = 'Error durante la importación: ' + err.message;
@@ -480,7 +724,6 @@
 
   addRow('sal');
   addRow('ent');
-  cargarInventario();
 </script>
 </body>
 </html>
