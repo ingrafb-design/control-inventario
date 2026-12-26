@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control Inventario</title>
+  <style>
+    :root {
+      --primary: #0f4c81;
+      --primary-dark: #0a355b;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dde2e8;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 16px;
+      position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,.15);
+    }
+    header h1 { margin: 0 0 10px; font-size: 1.15rem; }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    nav button {
+      flex: 1; min-width: 110px; padding: 9px 10px; border: none; border-radius: 8px;
+      background: rgba(255,255,255,.18); color: #fff; font-weight: 600; cursor: pointer;
+    }
+    nav button.active { background: #fff; color: var(--primary); }
+    main { max-width: 1100px; margin: 16px auto; padding: 0 12px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; margin-bottom: 14px;
+    }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    input, select {
+      padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.95rem; background: #fff; width: 100%;
+    }
+    .toolbar input { flex: 2; min-width: 180px; }
+    .toolbar select { flex: 1; min-width: 140px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #f8fafc; font-weight: 600; }
+    .thumb {
+      width: 48px; height: 48px; object-fit: cover; border-radius: 6px;
+      border: 1px solid var(--border); background: #eef2f6;
+    }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-weight: 700; font-size: 0.85rem;
+    }
+    .badge.ok { background: #dcfce7; color: var(--ok); }
+    .badge.low { background: #fef3c7; color: var(--warn); }
+    .badge.zero { background: #fee2e2; color: var(--danger); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .item-row {
+      display: grid; grid-template-columns: 2fr 90px 42px; gap: 8px;
+      margin-bottom: 8px; align-items: center;
+    }
+    .btn {
+      padding: 10px 14px; border: none; border-radius: 8px;
+      font-weight: 600; cursor: pointer; font-size: 0.95rem;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-light { background: #e5e7eb; color: var(--text); }
+    .btn-del { background: #fee2e2; color: var(--danger); padding: 9px; }
+    .status { font-size: 0.9rem; margin-top: 8px; font-weight: 600; }
+    .hint { color: var(--muted); font-size: 0.85rem; margin: 4px 0 0; }
+    @media (max-width: 600px) {
+      .item-row { grid-template-columns: 1fr 78px 40px; }
+      th, td { padding: 7px 5px; font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Control Inventario</h1>
+  <nav>
+    <button class="active" onclick="showTab('inventario', this)">Inventario</button>
+    <button onclick="showTab('salida', this)">Nueva Salida</button>
+    <button onclick="showTab('entrada', this)">Nueva Entrada</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-inventario" class="panel active">
+    <div class="card">
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Buscar por código, descripción o proveedor..." oninput="renderInventario()" />
+        <select id="filterFamilia" onchange="renderInventario()">
+          <option value="">Todas las familias</option>
+        </select>
+        <button class="btn btn-light" onclick="cargarInventario()">Actualizar</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Img</th>
+              <th>Familia</th>
+              <th>Código</th>
+              <th>Descripción</th>
+              <th>Medida</th>
+              <th>Cód. Prov.</th>
+              <th>Cantidad</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-inv">
+            <tr><td colspan="7">Cargando inventario...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-salida" class="panel">
+    <div class="card">
+      <h2 style="margin-top:0">Registrar Salida</h2>
+      <div class="form-grid">
+        <div>
+          <label>Tipo de salida</label>
+          <select id="sal-tipo">
+            <option>Salida</option>
+            <option>Traslado a otra bodega</option>
+            <option>Salida por muestra</option>
+            <option>Uso de servicio técnico</option>
+          </select>
+        </div>
+        <div>
+          <label>Destino / Responsable</label>
+          <input id="sal-ref" type="text" placeholder="Ej. Bodega 2, Técnico Juan..." />
+        </div>
+      </div>
+      <div style="margin-bottom:12px">
+        <label>Notas</label>
+        <input id="sal-notas" type="text" placeholder="Observaciones opcionales" />
+      </div>
+
+      <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo)</p>
+      <div id="sal-rows"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
+        <button class="btn btn-light" type="button" onclick="addRow('sal')">+ Agregar producto</button>
+        <button class="btn btn-primary" type="button" onclick="guardarMovimiento('salida')">Guardar Salida</button>
+      </div>
+      <div id="sal-status" class="status"></div>
+    </div>
+  </section>
+
+  <section id="tab-entrada" class="panel">
+    <div class="card">
+      <h2 style="margin-top:0">Registrar Entrada</h2>
+      <div class="form-grid">
+        <div>
+          <label>Tipo de entrada</label>
+          <select id="ent-tipo">
+            <option>Entrada a inventario</option>
+            <option>Devolución</option>
+            <option>Traslado interno</option>
+          </select>
+        </div>
+        <div>
+          <label>Origen / Documento</label>
+          <input id="ent-ref" type="text" placeholder="Ej. Factura 123, Proveedor..." />
+        </div>
+      </div>
+      <div style="margin-bottom:12px">
+        <label>Notas</label>
+        <input id="ent-notas" type="text" placeholder="Observaciones opcionales" />
+      </div>
+
+      <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo)</p>
+      <div id="ent-rows"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
+        <button class="btn btn-light" type="button" onclick="addRow('ent')">+ Agregar producto</button>
+        <button class="btn btn-primary" type="button" onclick="guardarMovimiento('entrada')">Guardar Entrada</button>
+      </div>
+      <div id="ent-status" class="status"></div>
+    </div>
+  </section>
+</main>
+
+<datalist id="lista-productos"></datalist>
+
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbxxofVqioZM4HURK0mDGxFzi9JR-zP3z-mdmbezubnSJZ3KuPeDUNdVT3eXiWV4G6X2/exec';
+  const MAX_ITEMS = 25;
+  let productos = [];
+
+  function showTab(name, btn) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  async function cargarInventario() {
+    const tbody = document.getElementById('tbody-inv');
+    tbody.innerHTML = '<tr><td colspan="7">Cargando...</td></tr>';
+    try {
+      const res = await fetch(API_URL);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Error al cargar');
+      productos = data.productos || [];
+      llenarFiltros();
+      renderInventario();
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="7">Error: ${err.message}</td></tr>`;
+    }
+  }
+
+  function llenarFiltros() {
+    const familias = [...new Set(productos.map(p => p.familia).filter(Boolean))].sort();
+    const sel = document.getElementById('filterFamilia');
+    sel.innerHTML = '<option value="">Todas las familias</option>' +
+      familias.map(f => `<option value="${f}">${f}</option>`).join('');
+
+    const dl = document.getElementById('lista-productos');
+    dl.innerHTML = productos.map(p =>
+      `<option value="${p.codigo}">${p.descripcion} (Stock: ${p.cantidad})</option>`
+    ).join('');
+  }
+
+  function renderInventario() {
+    const q = document.getElementById('search').value.toLowerCase();
+    const fam = document.getElementById('filterFamilia').value;
+    const filtrados = productos.filter(p => {
+      const matchFam = !fam || p.familia === fam;
+      const matchQ = !q || `${p.codigo} ${p.descripcion} ${p.codigoProveedor}`.toLowerCase().includes(q);
+      return matchFam && matchQ;
+    });
+
+    const tbody = document.getElementById('tbody-inv');
+    if (filtrados.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7">Sin resultados.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtrados.map(p => {
+      const cls = p.cantidad <= 0 ? 'zero' : (p.cantidad <= 5 ? 'low' : 'ok');
+      const img = p.imagen
+        ? `<img class="thumb" src="${p.imagen}" alt="${p.codigo}" loading="lazy" />`
+        : `<div class="thumb"></div>`;
+      return `
+        <tr>
+          <td>${img}</td>
+          <td>${p.familia}</td>
+          <td><strong>${p.codigo}</strong></td>
+          <td>${p.descripcion}</td>
+          <td>${p.medida}</td>
+          <td>${p.codigoProveedor}</td>
+          <td><span class="badge ${cls}">${p.cantidad}</span></td>
+        </tr>`;
+    }).join('');
+  }
+
+  function addRow(prefix) {
+    const cont = document.getElementById(prefix + '-rows');
+    if (cont.children.length >= MAX_ITEMS) {
+      alert('Máximo 25 productos por documento.');
+      return;
+    }
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = `
+      <input type="text" list="lista-productos" class="item-cod" placeholder="Código o busca..." />
+      <input type="number" class="item-qty" min="1" value="1" placeholder="Cant." />
+      <button type="button" class="btn btn-del" onclick="removeRow(this, '${prefix}')">✕</button>
+    `;
+    cont.appendChild(row);
+    document.getElementById(prefix + '-count').textContent = cont.children.length;
+  }
+
+  function removeRow(btn, prefix) {
+    const cont = document.getElementById(prefix + '-rows');
+    if (cont.children.length <= 1) return;
+    btn.parentElement.remove();
+    document.getElementById(prefix + '-count').textContent = cont.children.length;
+  }
+
+  async function guardarMovimiento(accion) {
+    const prefix = accion === 'salida' ? 'sal' : 'ent';
+    const status = document.getElementById(prefix + '-status');
+    const rows = [...document.querySelectorAll(`#${prefix}-rows .item-row`)];
+    const items = [];
+
+    for (const r of rows) {
+      const codigo = r.querySelector('.item-cod').value.trim();
+      const cantidad = Number(r.querySelector('.item-qty').value);
+      if (!codigo || cantidad <= 0) continue;
+      const prod = productos.find(p => p.codigo.toLowerCase() === codigo.toLowerCase());
+      items.push({
+        codigo: prod ? prod.codigo : codigo,
+        descripcion: prod ? prod.descripcion : '',
+        cantidad
+      });
+    }
+
+    if (items.length === 0) {
+      status.textContent = 'Agrega al menos 1 producto válido.';
+      status.style.color = '#b91c1c';
+      return;
+    }
+
+    status.textContent = 'Guardando...';
+    status.style.color = '#0f4c81';
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          accion,
+          tipo: document.getElementById(prefix + '-tipo').value,
+          referencia: document.getElementById(prefix + '-ref').value.trim(),
+          notas: document.getElementById(prefix + '-notas').value.trim(),
+          items
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'No se pudo guardar');
+
+      status.textContent = `Guardado con éxito: ${data.id}`;
+      status.style.color = '#15803d';
+      document.getElementById(prefix + '-ref').value = '';
+      document.getElementById(prefix + '-notas').value = '';
+      document.getElementById(prefix + '-rows').innerHTML = '';
+      addRow(prefix);
+      await cargarInventario();
+    } catch (err) {
+      status.textContent = 'Error: ' + err.message;
+      status.style.color = '#b91c1c';
+    }
+  }
+
+  addRow('sal');
+  addRow('ent');
+  cargarInventario();
+</script>
+</body>
+</html>
