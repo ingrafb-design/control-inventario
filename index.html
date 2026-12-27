@@ -587,7 +587,7 @@
     row.className = 'item-row';
     row.innerHTML = `
       <input type="text" list="lista-productos" class="item-cod" placeholder="Código o busca..." />
-      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="Ubicación (ej. A1, GENERAL)" />
+      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="Ubicación (ej. D0101, GENERAL)" />
       <input type="number" class="item-qty" min="1" value="1" placeholder="Cant." />
       <button type="button" class="btn btn-del" onclick="removeRow(this, '${prefix}')">✕</button>
     `;
@@ -610,7 +610,7 @@
 
     for (const r of rows) {
       const codigo = r.querySelector('.item-cod').value.trim();
-      const ubicacion = r.querySelector('.item-ub').value.trim();
+      const ubicacion = r.querySelector('.item-ub').value.trim().toUpperCase();
       const cantidad = Number(r.querySelector('.item-qty').value);
       if (!codigo || cantidad <= 0) continue;
       if (!ubicacion) {
@@ -721,7 +721,7 @@
           const iCod = idx('CODIGO');
           const iUb = idx('UBICACION');
           const codigo = iCod >= 0 ? String(r[iCod] || '').trim() : '';
-          const ubicacion = iUb >= 0 ? String(r[iUb] || '').trim() : '';
+          const ubicacion = iUb >= 0 ? String(r[iUb] || '').trim().toUpperCase() : '';
           if (!codigo || !ubicacion) continue;
           const iStock = idx('STOCKINICIAL', 'CANTIDAD');
           datosImportar.push({
