@@ -103,16 +103,16 @@
 
 <div id="login-screen" class="card login-box">
   <h2 style="margin-top:0">Control Inventario</h2>
-  <p class="hint" style="margin-bottom:12px">Inicia sesión según tu rol: <strong>admin</strong>, <strong>bodega</strong> o <strong>ventas</strong>.</p>
-  <div style="margin-bottom:10px">
-    <label>Usuario</label>
-    <input id="login-user" type="text" autocomplete="username" placeholder="Ej. admin, bodega o ventas" />
-  </div>
+  <p class="hint" style="margin-bottom:12px">Selecciona tu rol para ingresar (sin contraseña):</p>
   <div style="margin-bottom:12px">
-    <label>Clave</label>
-    <input id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••" />
+    <label>Rol / Usuario</label>
+    <select id="login-rol">
+      <option value="admin">Administrador (acceso total)</option>
+      <option value="bodega">Bodega (inventario, clientes y movimientos)</option>
+      <option value="ventas">Ventas (solo consulta de inventario)</option>
+    </select>
   </div>
-  <button id="btn-login" class="btn btn-primary" style="width:100%" type="button" onclick="login()">Entrar</button>
+  <button id="btn-login" class="btn btn-primary" style="width:100%" type="button" onclick="entrar()">Entrar</button>
   <div id="login-status" class="status"></div>
 </div>
 
@@ -122,7 +122,7 @@
       <h1>Control Inventario</h1>
       <div class="user-pill">
         <span id="session-info"></span>
-        <button class="btn btn-light" style="padding:5px 10px;font-size:0.82rem" type="button" onclick="logout()">Salir</button>
+        <button class="btn btn-light" style="padding:5px 10px;font-size:0.82rem" type="button" onclick="cambiarRol()">Cambiar rol</button>
       </div>
     </div>
     <nav>
@@ -324,40 +324,38 @@
   let datosImportar = [];
 
   function authQuery() {
-    return `usuario=${encodeURIComponent(sesion.usuario)}&clave=${encodeURIComponent(sesion.clave)}`;
+    return `usuario=${encodeURIComponent(sesion.usuario)}&rol=${encodeURIComponent(sesion.rol)}`;
   }
 
   async function postApi(payload) {
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...payload, usuario: sesion?.usuario, clave: sesion?.clave })
+      body: JSON.stringify({ ...payload, usuario: sesion?.usuario, rol: sesion?.rol })
     });
     return res.json();
   }
 
-  async function login() {
-    const usuario = document.getElementById('login-user').value.trim();
-    const clave = document.getElementById('login-pass').value.trim();
+  async function entrar() {
+    const rol = document.getElementById('login-rol').value;
     const st = document.getElementById('login-status');
     const btn = document.getElementById('btn-login');
 
-    if (!usuario || !clave) {
-      st.textContent = 'Ingresa tu usuario y clave.';
-      st.style.color = '#f87171';
-      return;
-    }
-
     btn.disabled = true;
-    st.textContent = 'Verificando...';
+    st.textContent = 'Cargando...';
     st.style.color = '#60a5fa';
 
     try {
-      const url = `${API_URL}?accion=login&usuario=${encodeURIComponent(usuario)}&clave=${encodeURIComponent(clave)}`;
+      const url = `${API_URL}?accion=login&usuario=${encodeURIComponent(rol)}&rol=${encodeURIComponent(rol)}`;
       const res = await fetch(url);
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Error de acceso');
-      sesion = { usuario, clave, rol: data.rol, nombre: data.nombre, permisos: data.permisos || {} };
+      if (!data.ok) throw new Error(data.error || 'Error al ingresar');
+      sesion = {
+        usuario: data.usuario || rol,
+        rol: data.rol || rol,
+        nombre: data.nombre || rol,
+        permisos: data.permisos || {}
+      };
       document.getElementById('login-screen').classList.add('hidden');
       document.getElementById('app-shell').classList.remove('hidden');
       st.textContent = '';
@@ -372,13 +370,12 @@
     }
   }
 
-  function logout() {
+  function cambiarRol() {
     sesion = null;
     productos = [];
     clientes = [];
     document.getElementById('app-shell').classList.add('hidden');
     document.getElementById('login-screen').classList.remove('hidden');
-    document.getElementById('login-pass').value = '';
   }
 
   function aplicarPermisosUI() {
@@ -736,9 +733,6 @@
       btn.disabled = false;
     }
   }
-
-  document.getElementById('login-user').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
-  document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 
   addRow('sal');
   addRow('ent');
