@@ -226,6 +226,10 @@
             </select>
           </div>
           <div>
+            <label>No. de Documento</label>
+            <input id="sal-doc" type="text" placeholder="Ej. VAL-001, FAC-123..." />
+          </div>
+          <div>
             <label>Destino / Responsable</label>
             <input id="sal-ref" type="text" placeholder="Ej. Bodega 2, Técnico Juan..." />
           </div>
@@ -258,8 +262,12 @@
             </select>
           </div>
           <div>
+            <label>No. de Documento</label>
+            <input id="ent-doc" type="text" placeholder="Ej. g0028, FAC-456..." />
+          </div>
+          <div>
             <label>Origen / Documento</label>
-            <input id="ent-ref" type="text" placeholder="Ej. Factura 123, Proveedor..." />
+            <input id="ent-ref" type="text" placeholder="Ej. Proveedor, Conteo..." />
           </div>
         </div>
         <div style="margin-bottom:12px">
@@ -337,6 +345,16 @@
       body: JSON.stringify({ ...payload, usuario: sesion?.usuario, rol: sesion?.rol })
     });
     return res.json();
+  }
+
+  function normalizarImagen(url) {
+    const u = String(url || '').trim();
+    if (!u) return '';
+    const match = u.match(/drive\.google\.com\/file\/d\/([^/]+)/i) || u.match(/[?&]id=([^&]+)/i);
+    if (match && u.includes('drive.google.com')) {
+      return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w400`;
+    }
+    return u;
   }
 
   async function entrar() {
@@ -450,8 +468,9 @@
 
     tbody.innerHTML = filtrados.slice(0, 300).map(p => {
       const cls = p.cantidad <= 0 ? 'zero' : (p.cantidad <= 5 ? 'low' : 'ok');
-      const img = p.imagen
-        ? `<img class="thumb" src="${p.imagen}" alt="${p.codigo}" loading="lazy" />`
+      const imgUrl = normalizarImagen(p.imagen);
+      const img = imgUrl
+        ? `<img class="thumb" src="${imgUrl}" alt="${p.codigo}" loading="lazy" onerror="this.style.display='none'" />`
         : `<div class="thumb"></div>`;
       const ubs = (p.ubicaciones || [])
         .map(u => `${u.ubicacion}: <strong>${u.cantidad}</strong>`)
@@ -568,7 +587,7 @@
     row.className = 'item-row';
     row.innerHTML = `
       <input type="text" list="lista-productos" class="item-cod" placeholder="Código o busca..." />
-      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="Ubicación (ej. A1, Bodega 2)" />
+      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="Ubicación (ej. A1, GENERAL)" />
       <input type="number" class="item-qty" min="1" value="1" placeholder="Cant." />
       <button type="button" class="btn btn-del" onclick="removeRow(this, '${prefix}')">✕</button>
     `;
@@ -618,17 +637,20 @@
     status.style.color = '#60a5fa';
 
     try {
+      const noDocumento = document.getElementById(prefix + '-doc').value.trim();
       const data = await postApi({
         accion,
         tipo: document.getElementById(prefix + '-tipo').value,
+        noDocumento,
         referencia: document.getElementById(prefix + '-ref').value.trim(),
         notas: document.getElementById(prefix + '-notas').value.trim(),
         items
       });
       if (!data.ok) throw new Error(data.error || 'No se pudo guardar');
 
-      status.textContent = `Guardado con éxito: ${data.id}`;
+      status.textContent = `Guardado con éxito: ${data.id}${noDocumento ? ' · Doc: ' + noDocumento : ''}`;
       status.style.color = '#4ade80';
+      document.getElementById(prefix + '-doc').value = '';
       document.getElementById(prefix + '-ref').value = '';
       document.getElementById(prefix + '-notas').value = '';
       document.getElementById(prefix + '-rows').innerHTML = '';
