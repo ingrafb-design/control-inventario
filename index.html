@@ -55,13 +55,14 @@
     .toolbar select { flex: 1; min-width: 140px; }
     .table-wrap { overflow-x: auto; max-height: 68vh; }
     table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-    th, td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
     th { background: var(--surface); color: var(--muted); font-weight: 600; position: sticky; top: 0; }
     tr:hover td { background: rgba(255,255,255,0.03); }
     .thumb {
       width: 48px; height: 48px; object-fit: cover; border-radius: 6px;
       border: 1px solid var(--border); background: var(--surface);
     }
+    .ub-list { margin-top: 4px; font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
     .badge {
       display: inline-block; padding: 3px 9px; border-radius: 999px;
       font-weight: 700; font-size: 0.85rem;
@@ -72,7 +73,7 @@
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
     .item-row {
-      display: grid; grid-template-columns: 2fr 90px 42px; gap: 8px;
+      display: grid; grid-template-columns: 2fr 1.3fr 90px 42px; gap: 8px;
       margin-bottom: 8px; align-items: center;
     }
     .btn {
@@ -93,8 +94,8 @@
     .progress-bar { height: 100%; width: 0%; background: var(--primary); transition: width .2s; }
     .login-box { max-width: 400px; margin: 48px auto; }
     .hidden { display: none !important; }
-    @media (max-width: 600px) {
-      .item-row { grid-template-columns: 1fr 78px 40px; }
+    @media (max-width: 650px) {
+      .item-row { grid-template-columns: 1fr 1fr; }
       th, td { padding: 7px 5px; font-size: 0.85rem; }
     }
   </style>
@@ -138,7 +139,7 @@
     <section id="tab-inventario" class="panel active">
       <div class="card">
         <div class="toolbar">
-          <input id="search" type="search" placeholder="Buscar por código, descripción o proveedor..." oninput="renderInventario()" />
+          <input id="search" type="search" placeholder="Buscar por código, descripción, proveedor o ubicación..." oninput="renderInventario()" />
           <select id="filterFamilia" onchange="renderInventario()">
             <option value="">Todas las familias</option>
           </select>
@@ -156,7 +157,7 @@
                 <th>Descripción</th>
                 <th>Medida</th>
                 <th>Cód. Prov.</th>
-                <th>Cantidad</th>
+                <th>Total / Ubicaciones</th>
               </tr>
             </thead>
             <tbody id="tbody-inv">
@@ -234,7 +235,7 @@
           <input id="sal-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
 
-        <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo)</p>
+        <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo) — indica ubicación de salida</p>
         <div id="sal-rows"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
           <button class="btn btn-light" type="button" onclick="addRow('sal')">+ Agregar producto</button>
@@ -266,7 +267,7 @@
           <input id="ent-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
 
-        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo)</p>
+        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo) — indica ubicación de entrada</p>
         <div id="ent-rows"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
           <button class="btn btn-light" type="button" onclick="addRow('ent')">+ Agregar producto</button>
@@ -287,6 +288,7 @@
             <label>Tipo de base a importar</label>
             <select id="import-target" onchange="resetImport()">
               <option value="productos">Productos (Inventario)</option>
+              <option value="ubicaciones">Ubicaciones (Codigo + Ubicacion + StockInicial)</option>
               <option value="clientes">Clientes</option>
             </select>
           </div>
@@ -312,6 +314,7 @@
 </div>
 
 <datalist id="lista-productos"></datalist>
+<datalist id="lista-ubicaciones"></datalist>
 
 <script>
   const API_URL = 'https://script.google.com/macros/s/AKfycbydVRm28vX4pfYXu7GiRbsl8pr2zfPhlDeLwhJR0xr3BjdKcRTQsocqtmUmBR0GeLiB/exec';
@@ -419,8 +422,13 @@
 
     const dl = document.getElementById('lista-productos');
     dl.innerHTML = productos.map(p =>
-      `<option value="${p.codigo}">${p.descripcion} (Stock: ${p.cantidad})</option>`
+      `<option value="${p.codigo}">${p.descripcion} (Total: ${p.cantidad})</option>`
     ).join('');
+
+    const ubSet = new Set();
+    productos.forEach(p => (p.ubicaciones || []).forEach(u => u.ubicacion && ubSet.add(u.ubicacion)));
+    document.getElementById('lista-ubicaciones').innerHTML = [...ubSet].sort()
+      .map(u => `<option value="${u}"></option>`).join('');
   }
 
   function renderInventario() {
@@ -428,7 +436,8 @@
     const fam = document.getElementById('filterFamilia').value;
     const filtrados = productos.filter(p => {
       const matchFam = !fam || p.familia === fam;
-      const matchQ = !q || `${p.codigo} ${p.descripcion} ${p.codigoProveedor}`.toLowerCase().includes(q);
+      const ubTxt = (p.ubicaciones || []).map(u => u.ubicacion).join(' ');
+      const matchQ = !q || `${p.codigo} ${p.descripcion} ${p.codigoProveedor} ${ubTxt}`.toLowerCase().includes(q);
       return matchFam && matchQ;
     });
 
@@ -444,6 +453,9 @@
       const img = p.imagen
         ? `<img class="thumb" src="${p.imagen}" alt="${p.codigo}" loading="lazy" />`
         : `<div class="thumb"></div>`;
+      const ubs = (p.ubicaciones || [])
+        .map(u => `${u.ubicacion}: <strong>${u.cantidad}</strong>`)
+        .join(' · ');
       return `
         <tr>
           <td>${img}</td>
@@ -452,7 +464,10 @@
           <td>${p.descripcion}</td>
           <td>${p.medida}</td>
           <td>${p.codigoProveedor}</td>
-          <td><span class="badge ${cls}">${p.cantidad}</span></td>
+          <td>
+            <span class="badge ${cls}">${p.cantidad}</span>
+            ${ubs ? `<div class="ub-list">${ubs}</div>` : ''}
+          </td>
         </tr>`;
     }).join('');
   }
@@ -523,7 +538,9 @@
       Familia: p.familia, Codigo: p.codigo, Descripcion: p.descripcion,
       Medida: p.medida, CodigoProveedor: p.codigoProveedor,
       StockInicial: p.stockInicial, Entradas: p.entradas, Salidas: p.salidas,
-      Cantidad: p.cantidad, Imagen: p.imagen
+      Cantidad: p.cantidad,
+      Ubicaciones: (p.ubicaciones || []).map(u => `${u.ubicacion} (${u.cantidad})`).join(' | '),
+      Imagen: p.imagen
     }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Inventario');
@@ -551,6 +568,7 @@
     row.className = 'item-row';
     row.innerHTML = `
       <input type="text" list="lista-productos" class="item-cod" placeholder="Código o busca..." />
+      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="Ubicación (ej. A1, Bodega 2)" />
       <input type="number" class="item-qty" min="1" value="1" placeholder="Cant." />
       <button type="button" class="btn btn-del" onclick="removeRow(this, '${prefix}')">✕</button>
     `;
@@ -573,11 +591,18 @@
 
     for (const r of rows) {
       const codigo = r.querySelector('.item-cod').value.trim();
+      const ubicacion = r.querySelector('.item-ub').value.trim();
       const cantidad = Number(r.querySelector('.item-qty').value);
       if (!codigo || cantidad <= 0) continue;
+      if (!ubicacion) {
+        status.textContent = `Indica la ubicación para el producto "${codigo}".`;
+        status.style.color = '#f87171';
+        return;
+      }
       const prod = productos.find(p => p.codigo.toLowerCase() === codigo.toLowerCase());
       items.push({
         codigo: prod ? prod.codigo : codigo,
+        ubicacion,
         descripcion: prod ? prod.descripcion : '',
         cantidad
       });
@@ -643,6 +668,7 @@
       for (let i = 0; i < Math.min(rows.length, 10); i++) {
         const keys = rows[i].map(normKey);
         if (target === 'productos' && keys.includes('CODIGO') && keys.includes('DESCRIPCION')) { headerIdx = i; break; }
+        if (target === 'ubicaciones' && keys.includes('CODIGO') && keys.includes('UBICACION')) { headerIdx = i; break; }
         if (target === 'clientes' && (keys.includes('NOMBRE') || keys.includes('CLIENTE'))) { headerIdx = i; break; }
       }
       if (headerIdx === -1) {
@@ -668,6 +694,19 @@
             codigoProveedor: idx('CODIGOPROVEEDOR') >= 0 ? String(r[idx('CODIGOPROVEEDOR')] || '').trim() : '',
             stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
             imagen: idx('IMAGEN') >= 0 ? String(r[idx('IMAGEN')] || '').trim() : ''
+          });
+        } else if (target === 'ubicaciones') {
+          const iCod = idx('CODIGO');
+          const iUb = idx('UBICACION');
+          const codigo = iCod >= 0 ? String(r[iCod] || '').trim() : '';
+          const ubicacion = iUb >= 0 ? String(r[iUb] || '').trim() : '';
+          if (!codigo || !ubicacion) continue;
+          const iStock = idx('STOCKINICIAL', 'CANTIDAD');
+          datosImportar.push({
+            codigo,
+            ubicacion,
+            stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
+            notas: idx('NOTAS') >= 0 ? String(r[idx('NOTAS')] || '').trim() : ''
           });
         } else {
           const iNom = idx('NOMBRE', 'CLIENTE');
@@ -706,6 +745,12 @@
     bar.style.width = '0%';
     let enviados = 0;
 
+    const accionMap = {
+      clientes: 'importar_clientes',
+      ubicaciones: 'importar_ubicaciones',
+      productos: 'importar'
+    };
+
     try {
       for (let i = 0; i < datosImportar.length; i += CHUNK_SIZE) {
         const chunk = datosImportar.slice(i, i + CHUNK_SIZE);
@@ -713,7 +758,7 @@
         status.textContent = `Subiendo ${enviados + chunk.length} de ${datosImportar.length}...`;
 
         const data = await postApi({
-          accion: target === 'clientes' ? 'importar_clientes' : 'importar',
+          accion: accionMap[target] || 'importar',
           limpiar: replace && i === 0,
           rows: chunk
         });
