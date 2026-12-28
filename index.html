@@ -139,8 +139,8 @@
     <section id="tab-inventario" class="panel active">
       <div class="card">
         <div class="toolbar">
-          <input id="search" type="search" placeholder="Buscar por código, descripción, proveedor o ubicación..." oninput="renderInventario()" />
-          <select id="filterFamilia" onchange="renderInventario()">
+          <input id="search" type="search" placeholder="Buscar por código, descripción, proveedor o ubicación..." oninput="resetInvLimitAndRender()" />
+          <select id="filterFamilia" onchange="resetInvLimitAndRender()">
             <option value="">Todas las familias</option>
           </select>
           <button class="btn btn-light" type="button" onclick="cargarInventario()">Actualizar</button>
@@ -164,6 +164,9 @@
               <tr><td colspan="7">Cargando inventario...</td></tr>
             </tbody>
           </table>
+        </div>
+        <div style="margin-top:10px;text-align:center">
+          <button id="btn-inv-more" class="btn btn-light hidden" type="button" onclick="loadMoreInventario()">Cargar más productos</button>
         </div>
       </div>
     </section>
@@ -275,7 +278,7 @@
           <input id="ent-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
 
-        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo) — indica ubicación de entrada</p>
+        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo) — si dejas ubicación vacía se guardará como SIN ASIGNAR</p>
         <div id="ent-rows"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
           <button class="btn btn-light" type="button" onclick="addRow('ent')">+ Agregar producto</button>
@@ -328,11 +331,31 @@
   const API_URL = 'https://script.google.com/macros/s/AKfycbydVRm28vX4pfYXu7GiRbsl8pr2zfPhlDeLwhJR0xr3BjdKcRTQsocqtmUmBR0GeLiB/exec';
   const MAX_ITEMS = 25;
   const CHUNK_SIZE = 150;
+  const INV_PAGE_SIZE = 300;
 
   let sesion = null;
   let productos = [];
   let clientes = [];
   let datosImportar = [];
+  let invLimit = INV_PAGE_SIZE;
+
+  function escapeHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normSearch(val) {
+    return String(val ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
 
   function authQuery() {
     return `usuario=${encodeURIComponent(sesion.usuario)}&rol=${encodeURIComponent(sesion.rol)}`;
@@ -344,7 +367,12 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ ...payload, usuario: sesion?.usuario, rol: sesion?.rol })
     });
-    return res.json();
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      throw new Error('Respuesta no válida del servidor Apps Script.');
+    }
   }
 
   function normalizarImagen(url) {
@@ -425,66 +453,84 @@
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || 'Error al cargar');
       productos = data.productos || [];
+      invLimit = INV_PAGE_SIZE;
       llenarFiltros();
       renderInventario();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="7">Error: ${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7">Error: ${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
   function llenarFiltros() {
-    const familias = [...new Set(productos.map(p => p.familia).filter(Boolean))].sort();
+    const familias = [...new Set(productos.map(p => String(p.familia || '').trim()).filter(Boolean))].sort();
     const sel = document.getElementById('filterFamilia');
+    const prevFam = sel.value;
     sel.innerHTML = '<option value="">Todas las familias</option>' +
-      familias.map(f => `<option value="${f}">${f}</option>`).join('');
+      familias.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
+    if (familias.includes(prevFam)) sel.value = prevFam;
 
     const dl = document.getElementById('lista-productos');
     dl.innerHTML = productos.map(p =>
-      `<option value="${p.codigo}">${p.descripcion} (Total: ${p.cantidad})</option>`
+      `<option value="${escapeHtml(p.codigo)}">${escapeHtml(p.descripcion)} (Total: ${escapeHtml(p.cantidad)})</option>`
     ).join('');
 
-    const ubSet = new Set();
-    productos.forEach(p => (p.ubicaciones || []).forEach(u => u.ubicacion && ubSet.add(u.ubicacion)));
+    const ubSet = new Set(['SIN ASIGNAR']);
+    productos.forEach(p => (p.ubicaciones || []).forEach(u => u.ubicacion && ubSet.add(String(u.ubicacion).trim().toUpperCase())));
     document.getElementById('lista-ubicaciones').innerHTML = [...ubSet].sort()
-      .map(u => `<option value="${u}"></option>`).join('');
+      .map(u => `<option value="${escapeHtml(u)}"></option>`).join('');
+  }
+
+  function resetInvLimitAndRender() {
+    invLimit = INV_PAGE_SIZE;
+    renderInventario();
+  }
+
+  function loadMoreInventario() {
+    invLimit += INV_PAGE_SIZE;
+    renderInventario();
   }
 
   function renderInventario() {
-    const q = document.getElementById('search').value.toLowerCase();
+    const q = normSearch(document.getElementById('search').value);
     const fam = document.getElementById('filterFamilia').value;
     const filtrados = productos.filter(p => {
-      const matchFam = !fam || p.familia === fam;
+      const matchFam = !fam || String(p.familia || '').trim() === fam;
       const ubTxt = (p.ubicaciones || []).map(u => u.ubicacion).join(' ');
-      const matchQ = !q || `${p.codigo} ${p.descripcion} ${p.codigoProveedor} ${ubTxt}`.toLowerCase().includes(q);
+      const hay = normSearch(`${p.codigo} ${p.descripcion} ${p.codigoProveedor} ${ubTxt}`);
+      const matchQ = !q || hay.includes(q);
       return matchFam && matchQ;
     });
 
-    document.getElementById('inv-count').textContent = `Mostrando ${Math.min(filtrados.length, 300)} de ${filtrados.length} productos`;
+    const visible = filtrados.slice(0, invLimit);
+    document.getElementById('inv-count').textContent = `Mostrando ${visible.length} de ${filtrados.length} productos`;
+    document.getElementById('btn-inv-more').classList.toggle('hidden', visible.length >= filtrados.length);
+
     const tbody = document.getElementById('tbody-inv');
     if (filtrados.length === 0) {
       tbody.innerHTML = '<tr><td colspan="7">Sin resultados.</td></tr>';
       return;
     }
 
-    tbody.innerHTML = filtrados.slice(0, 300).map(p => {
-      const cls = p.cantidad <= 0 ? 'zero' : (p.cantidad <= 5 ? 'low' : 'ok');
+    tbody.innerHTML = visible.map(p => {
+      const qty = Number(p.cantidad) || 0;
+      const cls = qty <= 0 ? 'zero' : (qty <= 5 ? 'low' : 'ok');
       const imgUrl = normalizarImagen(p.imagen);
       const img = imgUrl
-        ? `<img class="thumb" src="${imgUrl}" alt="${p.codigo}" loading="lazy" onerror="this.style.display='none'" />`
+        ? `<img class="thumb" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(p.codigo)}" loading="lazy" onerror="this.style.display='none'" />`
         : `<div class="thumb"></div>`;
       const ubs = (p.ubicaciones || [])
-        .map(u => `${u.ubicacion}: <strong>${u.cantidad}</strong>`)
+        .map(u => `${escapeHtml(u.ubicacion)}: <strong>${escapeHtml(u.cantidad)}</strong>`)
         .join(' · ');
       return `
         <tr>
           <td>${img}</td>
-          <td>${p.familia}</td>
-          <td><strong>${p.codigo}</strong></td>
-          <td>${p.descripcion}</td>
-          <td>${p.medida}</td>
-          <td>${p.codigoProveedor}</td>
+          <td>${escapeHtml(p.familia)}</td>
+          <td><strong>${escapeHtml(p.codigo)}</strong></td>
+          <td>${escapeHtml(p.descripcion)}</td>
+          <td>${escapeHtml(p.medida)}</td>
+          <td>${escapeHtml(p.codigoProveedor)}</td>
           <td>
-            <span class="badge ${cls}">${p.cantidad}</span>
+            <span class="badge ${cls}">${escapeHtml(qty)}</span>
             ${ubs ? `<div class="ub-list">${ubs}</div>` : ''}
           </td>
         </tr>`;
@@ -501,13 +547,13 @@
       clientes = data.clientes || [];
       renderClientes();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="7">Error: ${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7">Error: ${escapeHtml(err.message)}</td></tr>`;
     }
   }
 
   function renderClientes() {
-    const q = document.getElementById('search-cli').value.toLowerCase();
-    const list = clientes.filter(c => !q || `${c.idCliente} ${c.nombre} ${c.nitDpi} ${c.ciudad}`.toLowerCase().includes(q));
+    const q = normSearch(document.getElementById('search-cli').value);
+    const list = clientes.filter(c => !q || normSearch(`${c.idCliente} ${c.nombre} ${c.nitDpi} ${c.ciudad}`).includes(q));
     const tbody = document.getElementById('tbody-cli');
     if (!list.length) {
       tbody.innerHTML = '<tr><td colspan="7">Sin clientes.</td></tr>';
@@ -515,13 +561,13 @@
     }
     tbody.innerHTML = list.map(c => `
       <tr>
-        <td>${c.idCliente}</td>
-        <td><strong>${c.nombre}</strong></td>
-        <td>${c.nitDpi}</td>
-        <td>${c.telefono}</td>
-        <td>${c.correo}</td>
-        <td>${c.ciudad}</td>
-        <td>${c.estado}</td>
+        <td>${escapeHtml(c.idCliente)}</td>
+        <td><strong>${escapeHtml(c.nombre)}</strong></td>
+        <td>${escapeHtml(c.nitDpi)}</td>
+        <td>${escapeHtml(c.telefono)}</td>
+        <td>${escapeHtml(c.correo)}</td>
+        <td>${escapeHtml(c.ciudad)}</td>
+        <td>${escapeHtml(c.estado)}</td>
       </tr>`).join('');
   }
 
@@ -554,8 +600,8 @@
 
   function exportarProductosExcel() {
     const rows = productos.map(p => ({
-      Familia: p.familia, Codigo: p.codigo, Descripcion: p.descripcion,
-      Medida: p.medida, CodigoProveedor: p.codigoProveedor,
+      Familia: p.familia, Codigo: String(p.codigo ?? ''), Descripcion: p.descripcion,
+      Medida: p.medida, CodigoProveedor: String(p.codigoProveedor ?? ''),
       StockInicial: p.stockInicial, Entradas: p.entradas, Salidas: p.salidas,
       Cantidad: p.cantidad,
       Ubicaciones: (p.ubicaciones || []).map(u => `${u.ubicacion} (${u.cantidad})`).join(' | '),
@@ -568,8 +614,8 @@
 
   function exportarClientesExcel() {
     const rows = clientes.map(c => ({
-      ID_Cliente: c.idCliente, Nombre: c.nombre, NIT_DPI: c.nitDpi,
-      Telefono: c.telefono, Correo: c.correo, Direccion: c.direccion,
+      ID_Cliente: String(c.idCliente ?? ''), Nombre: c.nombre, NIT_DPI: String(c.nitDpi ?? ''),
+      Telefono: String(c.telefono ?? ''), Correo: c.correo, Direccion: c.direccion,
       Ciudad: c.ciudad, Estado: c.estado, Notas: c.notas
     }));
     const wb = XLSX.utils.book_new();
@@ -585,10 +631,13 @@
     }
     const row = document.createElement('div');
     row.className = 'item-row';
+    const ubPlaceholder = prefix === 'ent'
+      ? 'Ubicación (vacío = SIN ASIGNAR)'
+      : 'Ubicación (ej. D0101, SIN ASIGNAR)';
     row.innerHTML = `
       <input type="text" list="lista-productos" class="item-cod" placeholder="Código o busca..." />
-      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="Ubicación (ej. D0101, GENERAL)" />
-      <input type="number" class="item-qty" min="1" value="1" placeholder="Cant." />
+      <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="${ubPlaceholder}" />
+      <input type="number" class="item-qty" min="0.001" step="any" value="1" placeholder="Cant." />
       <button type="button" class="btn btn-del" onclick="removeRow(this, '${prefix}')">✕</button>
     `;
     cont.appendChild(row);
@@ -610,15 +659,19 @@
 
     for (const r of rows) {
       const codigo = r.querySelector('.item-cod').value.trim();
-      const ubicacion = r.querySelector('.item-ub').value.trim().toUpperCase();
+      let ubicacion = r.querySelector('.item-ub').value.trim().toUpperCase();
       const cantidad = Number(r.querySelector('.item-qty').value);
-      if (!codigo || cantidad <= 0) continue;
+      if (!codigo || !(cantidad > 0)) continue;
       if (!ubicacion) {
-        status.textContent = `Indica la ubicación para el producto "${codigo}".`;
-        status.style.color = '#f87171';
-        return;
+        if (accion === 'entrada') {
+          ubicacion = 'SIN ASIGNAR';
+        } else {
+          status.textContent = `Indica la ubicación para el producto "${codigo}".`;
+          status.style.color = '#f87171';
+          return;
+        }
       }
-      const prod = productos.find(p => p.codigo.toLowerCase() === codigo.toLowerCase());
+      const prod = productos.find(p => String(p.codigo || '').toLowerCase() === codigo.toLowerCase());
       items.push({
         codigo: prod ? prod.codigo : codigo,
         ubicacion,
@@ -684,7 +737,7 @@
     reader.onload = e => {
       const wb = XLSX.read(e.target.result, { type: 'array' });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
 
       let headerIdx = -1;
       for (let i = 0; i < Math.min(rows.length, 10); i++) {
@@ -721,8 +774,8 @@
           const iCod = idx('CODIGO');
           const iUb = idx('UBICACION');
           const codigo = iCod >= 0 ? String(r[iCod] || '').trim() : '';
-          const ubicacion = iUb >= 0 ? String(r[iUb] || '').trim().toUpperCase() : '';
-          if (!codigo || !ubicacion) continue;
+          const ubicacion = iUb >= 0 ? (String(r[iUb] || '').trim().toUpperCase() || 'SIN ASIGNAR') : 'SIN ASIGNAR';
+          if (!codigo) continue;
           const iStock = idx('STOCKINICIAL', 'CANTIDAD');
           datosImportar.push({
             codigo,
