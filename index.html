@@ -73,7 +73,7 @@
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
     .item-row {
-      display: grid; grid-template-columns: 2fr 1.3fr 90px 42px; gap: 8px;
+      display: grid; grid-template-columns: 1.8fr 1.2fr 1.2fr 90px 42px; gap: 8px;
       margin-bottom: 8px; align-items: center;
     }
     .btn {
@@ -94,7 +94,7 @@
     .progress-bar { height: 100%; width: 0%; background: var(--primary); transition: width .2s; }
     .login-box { max-width: 400px; margin: 48px auto; }
     .hidden { display: none !important; }
-    @media (max-width: 650px) {
+    @media (max-width: 750px) {
       .item-row { grid-template-columns: 1fr 1fr; }
       th, td { padding: 7px 5px; font-size: 0.85rem; }
     }
@@ -229,7 +229,7 @@
             </select>
           </div>
           <div>
-            <label>No. de Documento</label>
+            <label>No. de Documento (Factura / Vale / Lote)</label>
             <input id="sal-doc" type="text" placeholder="Ej. VAL-001, FAC-123..." />
           </div>
           <div>
@@ -242,7 +242,7 @@
           <input id="sal-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
 
-        <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo) — indica ubicación de salida</p>
+        <p class="hint">Productos (<span id="sal-count">1</span> / 25 máximo) — indica ubicación de salida (Marbete por producto opcional)</p>
         <div id="sal-rows"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
           <button class="btn btn-light" type="button" onclick="addRow('sal')">+ Agregar producto</button>
@@ -262,10 +262,12 @@
               <option>Entrada a inventario</option>
               <option>Devolución</option>
               <option>Traslado interno</option>
+              <option>Factura</option>
+              <option>Marbete</option>
             </select>
           </div>
           <div>
-            <label>No. de Documento</label>
+            <label>No. de Documento (Factura / Envío / Lote)</label>
             <input id="ent-doc" type="text" placeholder="Ej. g0028, FAC-456..." />
           </div>
           <div>
@@ -278,7 +280,7 @@
           <input id="ent-notas" type="text" placeholder="Observaciones opcionales" />
         </div>
 
-        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo) — si dejas ubicación vacía se guardará como SIN ASIGNAR</p>
+        <p class="hint">Productos (<span id="ent-count">1</span> / 25 máximo) — si dejas ubicación vacía se guardará como SIN ASIGNAR (Marbete opcional)</p>
         <div id="ent-rows"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px">
           <button class="btn btn-light" type="button" onclick="addRow('ent')">+ Agregar producto</button>
@@ -351,7 +353,7 @@
   function normSearch(val) {
     return String(val ?? '')
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[̀-ͯ]/g, '')
       .toLowerCase()
       .replace(/\s+/g, ' ')
       .trim();
@@ -637,6 +639,7 @@
     row.innerHTML = `
       <input type="text" list="lista-productos" class="item-cod" placeholder="Código o busca..." />
       <input type="text" list="lista-ubicaciones" class="item-ub" placeholder="${ubPlaceholder}" />
+      <input type="text" class="item-marbete" placeholder="Marbete (opcional)" />
       <input type="number" class="item-qty" min="0.001" step="any" value="1" placeholder="Cant." />
       <button type="button" class="btn btn-del" onclick="removeRow(this, '${prefix}')">✕</button>
     `;
@@ -660,6 +663,7 @@
     for (const r of rows) {
       const codigo = r.querySelector('.item-cod').value.trim();
       let ubicacion = r.querySelector('.item-ub').value.trim().toUpperCase();
+      const noMarbete = r.querySelector('.item-marbete').value.trim();
       const cantidad = Number(r.querySelector('.item-qty').value);
       if (!codigo || !(cantidad > 0)) continue;
       if (!ubicacion) {
@@ -675,6 +679,7 @@
       items.push({
         codigo: prod ? prod.codigo : codigo,
         ubicacion,
+        noMarbete,
         descripcion: prod ? prod.descripcion : '',
         cantidad
       });
@@ -716,13 +721,16 @@
   }
 
   function normKey(s) {
-    return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
   function resetImport() {
     datosImportar = [];
     document.getElementById('import-preview').textContent = '';
+    document.getElementById('import-status').textContent = '';
     document.getElementById('btn-importar').disabled = true;
+    document.getElementById('import-progress-wrap').style.display = 'none';
+    document.getElementById('import-progress-bar').style.width = '0%';
   }
 
   function leerExcel(ev) {
@@ -744,64 +752,72 @@
         const keys = rows[i].map(normKey);
         if (target === 'productos' && keys.includes('CODIGO') && keys.includes('DESCRIPCION')) { headerIdx = i; break; }
         if (target === 'ubicaciones' && keys.includes('CODIGO') && keys.includes('UBICACION')) { headerIdx = i; break; }
-        if (target === 'clientes' && (keys.includes('NOMBRE') || keys.includes('CLIENTE'))) { headerIdx = i; break; }
+        if (target === 'clientes' && (keys.includes('NOMBRE') || keys.includes('RAZONSOCIAL'))) { headerIdx = i; break; }
       }
+
       if (headerIdx === -1) {
-        preview.textContent = 'No se reconocieron los encabezados en el archivo.';
+        preview.textContent = 'No se encontraron los encabezados esperados en las primeras 10 filas.';
         return;
       }
 
       const headers = rows[headerIdx].map(normKey);
-      const idx = (...names) => names.map(n => headers.indexOf(n)).find(i => i >= 0) ?? -1;
+      const col = (...names) => {
+        for (const n of names) {
+          const idx = headers.indexOf(normKey(n));
+          if (idx !== -1) return idx;
+        }
+        return -1;
+      };
 
+      const parsed = [];
       for (let i = headerIdx + 1; i < rows.length; i++) {
         const r = rows[i];
+        if (!r || r.every(c => String(c || '').trim() === '')) continue;
+
         if (target === 'productos') {
-          const iCod = idx('CODIGO');
+          const iCod = col('CODIGO');
           const codigo = iCod >= 0 ? String(r[iCod] || '').trim() : '';
           if (!codigo) continue;
-          const iStock = idx('STOCKINICIAL', 'CANTIDAD');
-          datosImportar.push({
-            familia: idx('FAMILIA') >= 0 ? String(r[idx('FAMILIA')] || '').trim() : '',
+          parsed.push({
+            familia: col('FAMILIA') >= 0 ? String(r[col('FAMILIA')] || '').trim() : '',
             codigo,
-            descripcion: idx('DESCRIPCION') >= 0 ? String(r[idx('DESCRIPCION')] || '').trim() : '',
-            medida: idx('MEDIDA') >= 0 ? String(r[idx('MEDIDA')] || '').trim() : '',
-            codigoProveedor: idx('CODIGOPROVEEDOR') >= 0 ? String(r[idx('CODIGOPROVEEDOR')] || '').trim() : '',
-            stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
-            imagen: idx('IMAGEN') >= 0 ? String(r[idx('IMAGEN')] || '').trim() : ''
+            descripcion: col('DESCRIPCION') >= 0 ? String(r[col('DESCRIPCION')] || '').trim() : '',
+            medida: col('MEDIDA', 'UNIDAD') >= 0 ? String(r[col('MEDIDA', 'UNIDAD')] || '').trim() : '',
+            codigoProveedor: col('CODIGOPROVEEDOR', 'CODPROV', 'PROVEEDOR') >= 0 ? String(r[col('CODIGOPROVEEDOR', 'CODPROV', 'PROVEEDOR')] || '').trim() : '',
+            stockInicial: col('STOCKINICIAL', 'STOCK', 'CANTIDAD') >= 0 ? (Number(String(r[col('STOCKINICIAL', 'STOCK', 'CANTIDAD')]).replace(/,/g, '')) || 0) : 0,
+            imagen: col('IMAGEN', 'IMG', 'URLIMAGEN') >= 0 ? String(r[col('IMAGEN', 'IMG', 'URLIMAGEN')] || '').trim() : ''
           });
         } else if (target === 'ubicaciones') {
-          const iCod = idx('CODIGO');
-          const iUb = idx('UBICACION');
+          const iCod = col('CODIGO');
           const codigo = iCod >= 0 ? String(r[iCod] || '').trim() : '';
-          const ubicacion = iUb >= 0 ? (String(r[iUb] || '').trim().toUpperCase() || 'SIN ASIGNAR') : 'SIN ASIGNAR';
           if (!codigo) continue;
-          const iStock = idx('STOCKINICIAL', 'CANTIDAD');
-          datosImportar.push({
+          parsed.push({
             codigo,
-            ubicacion,
-            stockInicial: iStock >= 0 ? Number(r[iStock]) || 0 : 0,
-            notas: idx('NOTAS') >= 0 ? String(r[idx('NOTAS')] || '').trim() : ''
+            ubicacion: col('UBICACION') >= 0 ? String(r[col('UBICACION')] || '').trim().toUpperCase() : 'SIN ASIGNAR',
+            stockInicial: col('STOCKINICIAL', 'STOCK', 'CANTIDAD') >= 0 ? (Number(String(r[col('STOCKINICIAL', 'STOCK', 'CANTIDAD')]).replace(/,/g, '')) || 0) : 0,
+            notas: col('NOTAS', 'NOTA', 'OBSERVACIONES') >= 0 ? String(r[col('NOTAS', 'NOTA', 'OBSERVACIONES')] || '').trim() : ''
           });
-        } else {
-          const iNom = idx('NOMBRE', 'CLIENTE');
+        } else if (target === 'clientes') {
+          const iNom = col('NOMBRE', 'RAZONSOCIAL', 'CLIENTE');
           const nombre = iNom >= 0 ? String(r[iNom] || '').trim() : '';
           if (!nombre) continue;
-          datosImportar.push({
-            idCliente: idx('IDCLIENTE', 'ID', 'CODIGO') >= 0 ? String(r[idx('IDCLIENTE', 'ID', 'CODIGO')] || '').trim() : '',
+          parsed.push({
+            idCliente: col('IDCLIENTE', 'ID') >= 0 ? String(r[col('IDCLIENTE', 'ID')] || '').trim() : '',
             nombre,
-            nitDpi: idx('NITDPI', 'NIT', 'DPI') >= 0 ? String(r[idx('NITDPI', 'NIT', 'DPI')] || '').trim() : '',
-            telefono: idx('TELEFONO', 'TEL') >= 0 ? String(r[idx('TELEFONO', 'TEL')] || '').trim() : '',
-            correo: idx('CORREO', 'EMAIL') >= 0 ? String(r[idx('CORREO', 'EMAIL')] || '').trim() : '',
-            direccion: idx('DIRECCION') >= 0 ? String(r[idx('DIRECCION')] || '').trim() : '',
-            ciudad: idx('CIUDAD') >= 0 ? String(r[idx('CIUDAD')] || '').trim() : '',
-            estado: idx('ESTADO') >= 0 ? String(r[idx('ESTADO')] || 'Activo').trim() : 'Activo',
-            notas: idx('NOTAS') >= 0 ? String(r[idx('NOTAS')] || '').trim() : ''
+            nitDpi: col('NITDPI', 'NIT', 'DPI') >= 0 ? String(r[col('NITDPI', 'NIT', 'DPI')] || '').trim() : '',
+            telefono: col('TELEFONO', 'TEL') >= 0 ? String(r[col('TELEFONO', 'TEL')] || '').trim() : '',
+            correo: col('CORREO', 'EMAIL') >= 0 ? String(r[col('CORREO', 'EMAIL')] || '').trim() : '',
+            direccion: col('DIRECCION', 'DIR') >= 0 ? String(r[col('DIRECCION', 'DIR')] || '').trim() : '',
+            ciudad: col('CIUDAD', 'MUNICIPIO') >= 0 ? String(r[col('CIUDAD', 'MUNICIPIO')] || '').trim() : '',
+            estado: col('ESTADO') >= 0 ? (String(r[col('ESTADO')] || '').trim() || 'Activo') : 'Activo',
+            notas: col('NOTAS', 'NOTA', 'OBSERVACIONES') >= 0 ? String(r[col('NOTAS', 'NOTA', 'OBSERVACIONES')] || '').trim() : ''
           });
         }
       }
-      preview.textContent = `Listo para importar: ${datosImportar.length} registros de ${target} (encabezados en fila ${headerIdx + 1}).`;
-      btn.disabled = datosImportar.length === 0;
+
+      datosImportar = parsed;
+      preview.textContent = `Listos ${parsed.length} registros para subir (${target}).`;
+      btn.disabled = parsed.length === 0;
     };
     reader.readAsArrayBuffer(file);
   }
@@ -809,51 +825,44 @@
   async function iniciarImportacion() {
     if (!datosImportar.length) return;
     const target = document.getElementById('import-target').value;
-    const status = document.getElementById('import-status');
-    const barWrap = document.getElementById('import-progress-wrap');
-    const bar = document.getElementById('import-progress-bar');
+    const modo = document.getElementById('import-mode').value;
+    const st = document.getElementById('import-status');
     const btn = document.getElementById('btn-importar');
-    const replace = document.getElementById('import-mode').value === 'replace';
+    const wrap = document.getElementById('import-progress-wrap');
+    const bar = document.getElementById('import-progress-bar');
 
+    const accion = target === 'productos' ? 'importar' : (target === 'ubicaciones' ? 'importar_ubicaciones' : 'importar_clientes');
     btn.disabled = true;
-    barWrap.style.display = 'block';
+    wrap.style.display = 'block';
     bar.style.width = '0%';
-    let enviados = 0;
-
-    const accionMap = {
-      clientes: 'importar_clientes',
-      ubicaciones: 'importar_ubicaciones',
-      productos: 'importar'
-    };
+    st.textContent = 'Subiendo...';
+    st.style.color = '#60a5fa';
 
     try {
+      let enviados = 0;
       for (let i = 0; i < datosImportar.length; i += CHUNK_SIZE) {
         const chunk = datosImportar.slice(i, i + CHUNK_SIZE);
-        status.style.color = '#60a5fa';
-        status.textContent = `Subiendo ${enviados + chunk.length} de ${datosImportar.length}...`;
-
-        const data = await postApi({
-          accion: accionMap[target] || 'importar',
-          limpiar: replace && i === 0,
-          rows: chunk
-        });
-        if (!data.ok) throw new Error(data.error || 'Error en lote');
-
+        const limpiar = (i === 0 && modo === 'replace');
+        const res = await postApi({ accion, limpiar, rows: chunk });
+        if (!res.ok) throw new Error(res.error || 'Error al subir lote');
         enviados += chunk.length;
-        bar.style.width = `${Math.round((enviados / datosImportar.length) * 100)}%`;
+        const pct = Math.round((enviados / datosImportar.length) * 100);
+        bar.style.width = pct + '%';
+        st.textContent = `Subidos ${enviados} de ${datosImportar.length}...`;
       }
-      status.style.color = '#4ade80';
-      status.textContent = `Importación completada: ${enviados} registros cargados.`;
+      st.textContent = `Importación completada: ${enviados} registros.`;
+      st.style.color = '#4ade80';
       if (target === 'clientes') await cargarClientes();
       else await cargarInventario();
     } catch (err) {
-      status.style.color = '#f87171';
-      status.textContent = 'Error durante la importación: ' + err.message;
+      st.textContent = 'Error: ' + err.message;
+      st.style.color = '#f87171';
     } finally {
       btn.disabled = false;
     }
   }
 
+  // Inicializa una fila en Salida y Entrada
   addRow('sal');
   addRow('ent');
 </script>
